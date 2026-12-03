@@ -536,7 +536,7 @@
 <div class="field" id="shotGenderWrap" style="display:none"><label>限制</label><select id="shotGender"><option value="限男">限男</option><option value="限女">限女</option></select></div>
 <div id="dropShot" style="border:2px dashed var(--line);border-radius:16px;padding:24px;text-align:center;background:#fff;cursor:pointer">把一張或多張庫存截圖拖到這裡<br><span class="meta">或點一下選擇多張 JPG / PNG</span><input id="shotFile" type="file" accept="image/*" multiple hidden></div>
 <div id="shotPreview" style="display:none;margin-top:12px"><img id="shotImg" style="width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:#ddd"><div class="note">依 MSTAR 固定道具卡片版型辨識；只讀道具名稱區，不把「查看詳情」、NEW、頁碼等介面文字當成道具。少量或多量道具都可辨識。</div>
-<div style="margin-top:10px;font-weight:800">辨識確認</div><div class="meta">第一優先比對圖片庫；未命中再比對辨識記憶，最後才使用 OCR。確認加入庫存後，圖片及修正後的名稱、顏色會自動存入圖片庫，供下次重複辨識使用。數量以截圖實際數字為準。</div><div id="recognized" style="margin-top:8px"></div></div>
+<div style="margin-top:10px;font-weight:800">辨識確認</div><div class="meta">第一優先比對圖片庫；命中時使用圖片庫的名稱與顏色，數量則讀取截圖上的實際數字。未命中才以 OCR 與辨識記憶補足名稱。辨識結果都可在加入前手動修正。</div><div id="recognized" style="margin-top:8px"></div></div>
 <div class="actions"><button class="btn" onclick="shotDlg.close()">取消</button><button class="btn primary" id="mockRecognize">辨識這張截圖</button><button class="btn primary" id="confirmRecognized" style="display:none">確認加入庫存</button></div></dialog>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
@@ -1735,11 +1735,10 @@ function cropRect(img,sx,sy,sw,sh,quality=.9){
   return c.toDataURL("image/jpeg",quality);
 }
 function cardCrop(img,col,row,g){
-  // 比對/學習圖片時，只保留道具圖案上半部；排除卡片底部的「無限制」標籤、名稱列與操作區。
-  // 「無限制」是遊戲狀態標籤，不是道具外觀，也不得參與圖片庫特徵比對。
+  // 縮圖保留完整道具展示區與遊戲內名稱，讓庫存小圖本身也看得出道具名稱。
+  // 最下面的「查看詳情」/刪除按鈕仍排除；圖片比對會在 imageSignature() 內只取 artwork 區，不受名稱影響。
   const L=cardLayout(),x=col*g.cw,y=row*g.ch;
-  const visualH=Math.min(L.picH,.70);
-  return cropRect(img,x+g.cw*L.picX,y+g.ch*L.picY,g.cw*L.picW,g.ch*visualH,.98);
+  return cropRect(img,x+g.cw*L.picX,y+g.ch*L.picY,g.cw*L.picW,g.ch*L.picH,.98);
 }
 function cardNameCrop(img,col,row,g){
   const L=cardLayout(),x=col*g.cw,y=row*g.ch;
@@ -1873,18 +1872,8 @@ function normalizedArtworkCanvas(img,size=32){
   const c=document.createElement("canvas"); c.width=size;c.height=size;
   const ctx=c.getContext("2d",{willReadFrequently:true});
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-  // 比對只取道具主圖區，盡量排除卡片下方「無限制」、名稱與按鈕等 UI 字樣。
-  // 使用較寬的中央區域，容忍圖片庫縮圖與遊戲截圖的尺寸、邊框差異。
-  ctx.drawImage(img,img.naturalWidth*.08,img.naturalHeight*.045,img.naturalWidth*.84,img.naturalHeight*.53,0,0,size,size);
+  ctx.drawImage(img,img.naturalWidth*.09,img.naturalHeight*.07,img.naturalWidth*.82,img.naturalHeight*.59,0,0,size,size);
   return c;
-}
-function inferImageLibraryColor(item){
-  const explicit=String(item?.color||"").trim();
-  if(explicit)return explicit;
-  const name=String(item?.name||"").trim();
-  const m=name.match(/(?:[-－—_\s])(紅色?|黃色?|藍色?|紫色?|黑色?|白色?|綠色?|金色?|銀色?)(?:$|[-－—_\s])/);
-  if(m)return m[1].endsWith("色")?m[1]:m[1]+"色";
-  return "";
 }
 async function imageSignature(dataUrl){
   const img=await loadMemoryImage(dataUrl),c=normalizedArtworkCanvas(img,24);
@@ -1988,19 +1977,15 @@ async function matchImageLibraryFirst(image,index){
     const shapeDist=shapeDistance(features.shapeSig,entry.shapeSig);
     const colorDist=colorDistance(features.colorSig,entry.colorSig);
     const pixelDist=signatureDistance(sig,entry.sig);
-    // 顏色是同款不同色道具的重要識別條件（例如午夜鳳凰紅/黃/藍），
-    // 不再只給顏色極低權重；輪廓仍保留較高權重，避免只因同色而誤判。
-    const score=shapeDist*.70+colorDist*.38+pixelDist*.06;
-    return {...entry,shapeDist,colorDist,pixelDist,libraryColor:inferImageLibraryColor(entry.item),score};
+    // 以外觀輪廓為主、顏色為輔；同一物品可能因遊戲特效、縮放或截圖色偏而有色差。
+    return {...entry,shapeDist,colorDist,pixelDist,score:shapeDist+colorDist*.12+pixelDist*.08};
   }).sort((a,b)=>a.score-b.score);
   const best=candidates[0],second=candidates[1];
   if(!best)return null;
-  const sameLibraryIdentity=second&&String(second.item?.name||"")===String(best.item?.name||"")&&String(second.libraryColor||"")===String(best.libraryColor||"");
-  // 同名同色的重複參考圖可視為同一身分；不同顏色必須拉開分數才可自動命中。
-  const clearWinner=!second||second.score-best.score>=.06||sameLibraryIdentity;
-  if(best.shapeDist<=1.05&&best.score<=1.45&&clearWinner){
-    return {...best.item,color:best.libraryColor||String(best.item?.color||"")};
-  }
+  // 圖片庫命中需有足夠外觀相似度；若前兩名太接近，避免錯套名稱與數量，交由 OCR 備援。
+  const sameLibraryIdentity=second&&String(second.item?.name||"")===String(best.item?.name||"")&&String(second.item?.color||"")===String(best.item?.color||"");
+  const clearWinner=!second||second.score-best.score>=.035||sameLibraryIdentity;
+  if(best.shapeDist<=.78&&best.score<=1.05&&clearWinner)return best.item;
   return null;
 }
 async function rememberItemName(image,name,variant=""){
@@ -2017,42 +2002,6 @@ async function rememberItemName(image,name,variant=""){
     }else if(Array.isArray(m.sig)&&signatureDistance(sig,m.sig)<=.55){duplicate=i;break}
   }
   if(duplicate>=0)d.itemMemory[duplicate]=rec;else d.itemMemory.push(rec);
-}
-// 使用圖片內容產生固定 ID；確認加入庫存後，自動把已校正名稱/顏色的圖片加入圖片庫。
-// 同一張圖片重試時會覆用相同 ID，不會產生重複圖片文件。
-async function rememberRecognizedImageInLibrary(image,name,color="",category="家具"){
-  if(!image||!String(name||"").trim()||name==="待確認")return false;
-  if(!currentUser||!migrationReady)throw new Error("雲端資料尚未準備完成，無法儲存辨識圖片");
-  let hash="";
-  if(globalThis.crypto?.subtle){
-    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(String(image)));
-    hash=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,"0")).join("");
-  }else{
-    let h=2166136261;const raw=String(image);
-    for(let i=0;i<raw.length;i++){h^=raw.charCodeAt(i);h=Math.imul(h,16777619)}
-    hash=(h>>>0).toString(16)+"_"+raw.length;
-  }
-  const id="auto_"+hash.slice(0,60);
-  const rows=Array.isArray(d.imageLibrary)?d.imageLibrary:(d.imageLibrary=[]);
-  const existing=rows.find(x=>String(x.id)===id);
-  const record={
-    id,image,name:String(name).trim(),color:String(color||"").trim(),
-    category:String(category||"家具"),qty:1,autoLearned:true,
-    learnedAt:new Date().toISOString(),source:"confirmed-recognition"
-  };
-  if(existing){
-    // 使用者若本次修正名稱/顏色，更新該張圖片的標籤，不另建一筆。
-    if(existing.name!==record.name||String(existing.color||"")!==record.color){
-      const safe=await fitLibraryDocument({...existing,...record});
-      await setDoc(imageLibraryRef(id),safe,{merge:true});
-      Object.assign(existing,safe);
-    }
-    return false;
-  }
-  const safe=await fitLibraryDocument(record);
-  await setDoc(imageLibraryRef(id),safe,{merge:true});
-  rows.push(safe);
-  return true;
 }
 const INVENTORY_MEMORY_BACKFILL_VERSION=2;
 let inventoryMemoryBackfillRunning=false;
@@ -2173,9 +2122,9 @@ $("#mockRecognize").onclick=async()=>{
           try{
             const rr=await worker.recognize(restrictionImg);
             const rt=String(rr?.data?.text||"");
-            // 「無限制」標籤直接略過；只保留真正影響分類的限男/限女資訊。
             if(/限男/.test(rt)) restriction="限男";
             else if(/限女/.test(rt)) restriction="限女";
+            else if(/無限制/.test(rt)) restriction="無限制";
           }catch(_){}
 
           let learned=null;
@@ -2231,9 +2180,7 @@ $("#confirmRecognized").onclick=async()=>{
     const gen=(cat==="戒指"||cat==="作物")?($("#shotGender").value||recognizedRows[0]?.restriction||"限男"):"";
     for(const x of recognizedRows){
       const item={name:x.name,variant:x.variant||"",category:cat,gender:gen,candyType:"",qty:Number(x.qty)||1,image:x.image||""};
-      // 同時保存辨識記憶與圖片庫參考圖；下一次辨識會先比對這批自動累積的圖片。
       await rememberItemName(item.image,item.name,item.variant);
-      await rememberRecognizedImageInLibrary(item.image,item.name,item.variant,cat);
       const same=a.items.find(y=>y.name===item.name&&(y.variant||"")===item.variant&&(y.category||"")===cat&&(y.gender||"")===gen);
       if(same){same.qty+=item.qty;if(item.image)same.image=item.image}
       else a.items.push(item);
@@ -2901,6 +2848,9 @@ onAuthStateChanged(auth,async user=>{
 });
 
 </script></body></html>
+
+
+
 
 
 
