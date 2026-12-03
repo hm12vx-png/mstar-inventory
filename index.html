@@ -1735,10 +1735,11 @@ function cropRect(img,sx,sy,sw,sh,quality=.9){
   return c.toDataURL("image/jpeg",quality);
 }
 function cardCrop(img,col,row,g){
-  // 縮圖保留完整道具展示區與遊戲內名稱，讓庫存小圖本身也看得出道具名稱。
-  // 最下面的「查看詳情」/刪除按鈕仍排除；圖片比對會在 imageSignature() 內只取 artwork 區，不受名稱影響。
+  // 比對/學習圖片時，只保留道具圖案上半部；排除卡片底部的「無限制」標籤、名稱列與操作區。
+  // 「無限制」是遊戲狀態標籤，不是道具外觀，也不得參與圖片庫特徵比對。
   const L=cardLayout(),x=col*g.cw,y=row*g.ch;
-  return cropRect(img,x+g.cw*L.picX,y+g.ch*L.picY,g.cw*L.picW,g.ch*L.picH,.98);
+  const visualH=Math.min(L.picH,.70);
+  return cropRect(img,x+g.cw*L.picX,y+g.ch*L.picY,g.cw*L.picW,g.ch*visualH,.98);
 }
 function cardNameCrop(img,col,row,g){
   const L=cardLayout(),x=col*g.cw,y=row*g.ch;
@@ -1872,8 +1873,18 @@ function normalizedArtworkCanvas(img,size=32){
   const c=document.createElement("canvas"); c.width=size;c.height=size;
   const ctx=c.getContext("2d",{willReadFrequently:true});
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality="high";
-  ctx.drawImage(img,img.naturalWidth*.09,img.naturalHeight*.07,img.naturalWidth*.82,img.naturalHeight*.59,0,0,size,size);
+  // 比對只取道具主圖區，盡量排除卡片下方「無限制」、名稱與按鈕等 UI 字樣。
+  // 使用較寬的中央區域，容忍圖片庫縮圖與遊戲截圖的尺寸、邊框差異。
+  ctx.drawImage(img,img.naturalWidth*.08,img.naturalHeight*.045,img.naturalWidth*.84,img.naturalHeight*.53,0,0,size,size);
   return c;
+}
+function inferImageLibraryColor(item){
+  const explicit=String(item?.color||"").trim();
+  if(explicit)return explicit;
+  const name=String(item?.name||"").trim();
+  const m=name.match(/(?:[-－—_\s])(紅色?|黃色?|藍色?|紫色?|黑色?|白色?|綠色?|金色?|銀色?)(?:$|[-－—_\s])/);
+  if(m)return m[1].endsWith("色")?m[1]:m[1]+"色";
+  return "";
 }
 async function imageSignature(dataUrl){
   const img=await loadMemoryImage(dataUrl),c=normalizedArtworkCanvas(img,24);
@@ -1977,15 +1988,19 @@ async function matchImageLibraryFirst(image,index){
     const shapeDist=shapeDistance(features.shapeSig,entry.shapeSig);
     const colorDist=colorDistance(features.colorSig,entry.colorSig);
     const pixelDist=signatureDistance(sig,entry.sig);
-    // 以外觀輪廓為主、顏色為輔；同一物品可能因遊戲特效、縮放或截圖色偏而有色差。
-    return {...entry,shapeDist,colorDist,pixelDist,score:shapeDist+colorDist*.12+pixelDist*.08};
+    // 顏色是同款不同色道具的重要識別條件（例如午夜鳳凰紅/黃/藍），
+    // 不再只給顏色極低權重；輪廓仍保留較高權重，避免只因同色而誤判。
+    const score=shapeDist*.70+colorDist*.38+pixelDist*.06;
+    return {...entry,shapeDist,colorDist,pixelDist,libraryColor:inferImageLibraryColor(entry.item),score};
   }).sort((a,b)=>a.score-b.score);
   const best=candidates[0],second=candidates[1];
   if(!best)return null;
-  // 圖片庫命中需有足夠外觀相似度；若前兩名太接近，避免錯套名稱與數量，交由 OCR 備援。
-  const sameLibraryIdentity=second&&String(second.item?.name||"")===String(best.item?.name||"")&&String(second.item?.color||"")===String(best.item?.color||"");
-  const clearWinner=!second||second.score-best.score>=.035||sameLibraryIdentity;
-  if(best.shapeDist<=.78&&best.score<=1.05&&clearWinner)return best.item;
+  const sameLibraryIdentity=second&&String(second.item?.name||"")===String(best.item?.name||"")&&String(second.libraryColor||"")===String(best.libraryColor||"");
+  // 同名同色的重複參考圖可視為同一身分；不同顏色必須拉開分數才可自動命中。
+  const clearWinner=!second||second.score-best.score>=.06||sameLibraryIdentity;
+  if(best.shapeDist<=1.05&&best.score<=1.45&&clearWinner){
+    return {...best.item,color:best.libraryColor||String(best.item?.color||"")};
+  }
   return null;
 }
 async function rememberItemName(image,name,variant=""){
@@ -2158,9 +2173,9 @@ $("#mockRecognize").onclick=async()=>{
           try{
             const rr=await worker.recognize(restrictionImg);
             const rt=String(rr?.data?.text||"");
+            // 「無限制」標籤直接略過；只保留真正影響分類的限男/限女資訊。
             if(/限男/.test(rt)) restriction="限男";
             else if(/限女/.test(rt)) restriction="限女";
-            else if(/無限制/.test(rt)) restriction="無限制";
           }catch(_){}
 
           let learned=null;
@@ -2886,17 +2901,6 @@ onAuthStateChanged(auth,async user=>{
 });
 
 </script></body></html>
-
-
-
-
-
-
-
-
-
-
-
 
 
 
