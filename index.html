@@ -508,14 +508,8 @@
 <option value="限女">限女</option>
 </select></div><div class="field" id="itemVariantField"><label>款式</label><input id="iv" placeholder="戒指可自由輸入文字，例如：情侶戒、+10"></div><div class="field"><label>數量</label><input id="iq" type="number" min="1" value="1"></div><div class="actions"><button class="btn" onclick="idg.close()">取消</button><button class="btn primary" id="is">加入庫存</button></div></dialog>
 <dialog id="imageLibraryDlg">
-  <div class="head"><h3 style="margin:0">🖼️ 圖片庫</h3></div>
-  <div class="actions" style="justify-content:space-between;align-items:center;margin-top:12px">
-    <label style="display:flex;align-items:center;gap:6px"><input id="imageLibrarySelectAll" type="checkbox" style="width:auto"> 全選</label>
-    <button class="btn danger" id="deleteSelectedImageLibrary" type="button">批次刪除（0）</button>
-  </div>
-  <div class="field" style="margin-top:10px"><label>搜尋圖片庫</label><input id="imageLibrarySearch" type="text" placeholder="輸入第一個字即可搜尋" autocomplete="off"></div>
-  <div id="imageLibraryList" class="imageLibraryList"></div>
-  <div class="divider" style="border-top:1px dashed var(--line);margin:16px 0"></div>
+  <div class="head"><h3 style="margin:0">🖼️ 圖片庫</h3><button class="btn" id="closeImageLibrary" type="button">關閉</button></div>
+
   <b>新增圖片庫項目</b>
   <div class="field"><label>圖片（可一次多選）</label><input id="imageLibraryFile" type="file" accept="image/*" multiple><small class="meta">可按住 Ctrl 或 Shift 一次選擇多張圖片，名稱會自動使用各圖片檔名。</small></div>
   <div class="imageLibraryFields">
@@ -527,8 +521,16 @@
   </div>
   <div class="actions" style="justify-content:flex-end">
     <button class="btn primary" id="saveImageLibraryItem" type="button">加入圖片庫</button>
-    <button class="btn" id="closeImageLibrary" type="button">關閉</button>
   </div>
+
+  <div class="divider" style="border-top:1px dashed var(--line);margin:16px 0"></div>
+  <div class="actions" style="justify-content:space-between;align-items:center;margin-top:0">
+    <label style="display:flex;align-items:center;gap:6px"><input id="imageLibrarySelectAll" type="checkbox" style="width:auto"> 全選</label>
+    <button class="btn danger" id="deleteSelectedImageLibrary" type="button">批次刪除（0）</button>
+  </div>
+  <div class="field" style="margin-top:10px"><label>搜尋圖片庫</label><input id="imageLibrarySearch" type="text" placeholder="輸入第一個字即可搜尋" autocomplete="off"></div>
+  <div id="imageLibraryList" class="imageLibraryList"></div>
+
 </dialog>
 <dialog id="shotDlg"><h3>📷 匯入 MSTAR 庫存截圖</h3>
 <div class="field"><label>目前要加入哪個帳號</label><div id="shotAccount" style="font-weight:800;padding:8px 0"></div></div>
@@ -2851,8 +2853,6 @@ onAuthStateChanged(auth,async user=>{
 });
 
 </script></body></html>
-
-
 
 
 
