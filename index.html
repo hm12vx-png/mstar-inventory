@@ -2459,7 +2459,7 @@ function renderImageLibrary(){
   const rows=Array.isArray(d.imageLibrary)?[...d.imageLibrary].sort((a,b)=>String(a?.name||"").localeCompare(String(b?.name||""),"zh-TW",{numeric:true,sensitivity:"base"})):[];
   const list=$("#imageLibraryList"),query=String($("#imageLibrarySearch")?.value||"").trim().toLocaleLowerCase();
   const filtered=rows.map((x,i)=>({x,i})).filter(({x})=>!query||String(x.name||"").toLocaleLowerCase().includes(query));
-  list.innerHTML=filtered.length?filtered.map(({x,i})=>`<div class="imageLibraryEntry"><input type="checkbox" class="imageLibraryCheck" data-library-index="${i}" aria-label="選取 ${e(x.name||"未命名")}" style="width:auto"><img src="${e(x.image||"")}" alt=""><div class="entryInfo"><b>${e(x.name||"未命名")}</b><div class="meta">分類：${e(x.category||"家具")}｜顏色：${e(x.color||"未填寫")}</div></div><button class="mini del" type="button" data-delete-library="${i}">刪除</button></div>`).join(""):(rows.length?'<div class="meta">沒有符合搜尋的圖片庫項目</div>':'<div class="meta">目前尚無圖片庫項目</div>');
+  list.innerHTML=filtered.length?filtered.map(({x,i})=>`<div class="imageLibraryEntry"><input type="checkbox" class="imageLibraryCheck" data-library-id="${e(x.id||"")}" aria-label="選取 ${e(x.name||"未命名")}" style="width:auto"><img src="${e(x.image||"")}" alt=""><div class="entryInfo"><b>${e(x.name||"未命名")}</b><div class="meta">分類：${e(x.category||"家具")}｜顏色：${e(x.color||"未填寫")}</div></div><button class="mini del" type="button" data-delete-library-id="${e(x.id||"")}">刪除</button></div>`).join(""):(rows.length?'<div class="meta">沒有符合搜尋的圖片庫項目</div>':'<div class="meta">目前尚無圖片庫項目</div>');
   const updateBatchControls=()=>{
     const checks=[...list.querySelectorAll('.imageLibraryCheck')];
     const selected=checks.filter(x=>x.checked).length;
@@ -2472,13 +2472,15 @@ function renderImageLibrary(){
   $("#imageLibrarySelectAll").checked=false;
   $("#imageLibrarySelectAll").indeterminate=false;
   $("#imageLibrarySelectAll").onchange=()=>{list.querySelectorAll('.imageLibraryCheck').forEach(ch=>ch.checked=$("#imageLibrarySelectAll").checked);updateBatchControls()};
-  list.querySelectorAll('[data-delete-library]').forEach(btn=>btn.onclick=async()=>{
-    const i=Number(btn.dataset.deleteLibrary),x=d.imageLibrary[i];
+  list.querySelectorAll('[data-delete-library-id]').forEach(btn=>btn.onclick=async()=>{
+    const id=String(btn.dataset.deleteLibraryId||"");
+    const i=d.imageLibrary.findIndex(item=>String(item?.id||"")===id),x=i>=0?d.imageLibrary[i]:null;
     if(!x||!confirm(`確定永久刪除「${x.name||"未命名"}」？\n此操作會從目前圖片庫永久移除，無法復原。`))return;
     btn.disabled=true;
     try{
       await deleteImageLibraryDocs([x.id]);
-      d.imageLibrary.splice(i,1);
+      const currentIndex=d.imageLibrary.findIndex(item=>String(item?.id||"")===String(x.id));
+      if(currentIndex>=0)d.imageLibrary.splice(currentIndex,1);
       renderImageLibrary();
     }catch(err){
       console.error(err);
@@ -2489,15 +2491,15 @@ function renderImageLibrary(){
   updateBatchControls();
 }
 $("#deleteSelectedImageLibrary").onclick=async()=>{
-  const selected=[...document.querySelectorAll('#imageLibraryList .imageLibraryCheck:checked')].map(ch=>Number(ch.dataset.libraryIndex)).filter(Number.isInteger);
+  const selected=[...document.querySelectorAll('#imageLibraryList .imageLibraryCheck:checked')].map(ch=>String(ch.dataset.libraryId||"")).filter(Boolean);
   if(!selected.length)return;
   if(!confirm(`確定要永久刪除選取的 ${selected.length} 個圖片庫項目嗎？\n此操作會從目前圖片庫永久移除，無法復原。`))return;
   const button=$("#deleteSelectedImageLibrary");
   button.disabled=true;button.textContent="刪除中…";
   try{
-    const ids=selected.map(i=>d.imageLibrary[i]?.id).filter(Boolean);
+    const ids=selected.filter(Boolean);
     await deleteImageLibraryDocs(ids);
-    selected.sort((a,b)=>b-a).forEach(i=>{if(d.imageLibrary[i])d.imageLibrary.splice(i,1)});
+    d.imageLibrary=d.imageLibrary.filter(item=>!ids.includes(String(item?.id||"")));
     renderImageLibrary();
   }catch(err){
     console.error(err);
