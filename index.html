@@ -407,7 +407,7 @@
 <button class="btn" id="restoreAllData" type="button" style="flex:1;padding:8px 9px;font-size:12px">♻️ 還原備份</button>
 <input id="restoreBackupFile" type="file" accept=".json,application/json" style="display:none">
 </div></div><div class="accounts" id="accounts"></div></aside>
-<main class="panel"><div class="toolbar"><button class="btn primary" id="newI">＋ 新增物品</button><button class="btn" id="openImageLibrary" type="button">🖼️ 圖片庫</button><button class="btn" id="importShot">📷 匯入截圖</button><button class="btn" id="openTempShots">📌 臨時截圖</button><button class="btn" id="allOverview">🧾 全帳號總覽</button></div><div class="head"><h3 id="title">請先選擇帳號</h3></div><div class="lastLoginWrap" id="lastLoginWrap" style="display:none"><input id="lastLoginDate" type="text" placeholder="請輸入日期／文字"><small>最後登入日</small></div>
+<main class="panel"><div class="toolbar"><button class="btn primary" id="newI">＋ 新增物品</button><button class="btn" id="openImageLibrary" type="button">🖼️ 圖片庫</button><button class="btn" id="importShot">📷 匯入截圖</button><button class="btn" id="openTempShots">📌 臨時截圖</button><button class="btn" id="allOverview">🧾 全帳號總覽</button><button class="btn primary" id="oneClickExport" type="button">📤 一鍵輸出</button></div><div class="head"><h3 id="title">請先選擇帳號</h3></div><div class="lastLoginWrap" id="lastLoginWrap" style="display:none"><input id="lastLoginDate" type="text" placeholder="請輸入日期／文字"><small>最後登入日</small></div>
 <div id="resourceBox" class="box" style="display:none;margin-top:12px;padding:14px">
   <div style="font-weight:800;margin-bottom:10px">🍬 資源紀錄</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
@@ -989,6 +989,9 @@ function render(){
     (!activeCategory || x.category===activeCategory) &&
     (!activeGender || x.gender===activeGender) &&
     (!activeCandy || x.candyType===activeCandy)
+  ).sort((a,b)=>
+    String(a.name||"").localeCompare(String(b.name||""),"zh-TW",{numeric:true,sensitivity:"base"}) ||
+    String(a.variant||"").localeCompare(String(b.variant||""),"zh-TW",{numeric:true,sensitivity:"base"})
   ) : [];
   if(!a){
     $("#items").innerHTML='<div class="empty">先新增／選擇帳號</div>';
@@ -2843,6 +2846,18 @@ async function saveResourceOverviewJpg(){
   finally{btn.disabled=false;btn.textContent="儲存 JPG"}
 };
 $("#saveOverviewJpg").onclick=async()=>$("#overviewType").value==="resource"?saveResourceOverviewJpg():saveInventoryOverviewJpg();
+$("#oneClickExport").onclick=async()=>{
+  const btn=$("#oneClickExport");
+  btn.disabled=true;
+  btn.textContent="輸出中…";
+  try{
+    $("#overviewSearch").value="";
+    await saveInventoryOverviewJpg();
+  }finally{
+    btn.disabled=false;
+    btn.textContent="📤 一鍵輸出";
+  }
+};
 
 onAuthStateChanged(auth,async user=>{
   currentUser=user&&user.uid===ADMIN_UID?user:null;
