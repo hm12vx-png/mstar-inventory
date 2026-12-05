@@ -407,7 +407,7 @@
 <button class="btn" id="restoreAllData" type="button" style="flex:1;padding:8px 9px;font-size:12px">♻️ 還原備份</button>
 <input id="restoreBackupFile" type="file" accept=".json,application/json" style="display:none">
 </div></div><div class="accounts" id="accounts"></div></aside>
-<main class="panel"><div class="toolbar"><button class="btn primary" id="newI">＋ 新增物品</button><button class="btn" id="openImageLibrary" type="button">🖼️ 圖片庫</button><button class="btn" id="importShot">📷 匯入截圖</button><button class="btn" id="openTempShots">📌 臨時截圖</button><button class="btn" id="allOverview">🧾 全帳號總覽</button><button class="btn primary" id="oneClickExport" type="button">📤 一鍵輸出</button></div><div class="head"><h3 id="title">請先選擇帳號</h3></div><div class="lastLoginWrap" id="lastLoginWrap" style="display:none"><input id="lastLoginDate" type="text" placeholder="請輸入日期／文字"><small>最後登入日</small></div>
+<main class="panel"><div class="toolbar"><button class="btn primary" id="newI">＋ 新增物品</button><button class="btn" id="openImageLibrary" type="button">🖼️ 圖片庫</button><button class="btn" id="importShot">📷 匯入截圖</button><button class="btn" id="openTempShots">📌 臨時截圖</button><button class="btn" id="allOverview">🧾 全帳號總覽</button><button class="btn primary" id="oneClickExport" type="button">📊 一鍵輸出 Excel</button></div><div class="head"><h3 id="title">請先選擇帳號</h3></div><div class="lastLoginWrap" id="lastLoginWrap" style="display:none"><input id="lastLoginDate" type="text" placeholder="請輸入日期／文字"><small>最後登入日</small></div>
 <div id="resourceBox" class="box" style="display:none;margin-top:12px;padding:14px">
   <div style="font-weight:800;margin-bottom:10px">🍬 資源紀錄</div>
   <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
@@ -466,6 +466,13 @@
   </div>
 </dialog>
 <dialog id="overviewItemLocationDlg"><div class="box" style="min-width:min(420px,88vw);max-width:520px"><div class="head"><div><h3 id="overviewItemLocationTitle" style="margin:0">道具</h3><div class="meta">持有這個道具的編號</div></div><button class="btn" id="closeOverviewItemLocation" type="button">關閉</button></div><div id="overviewItemLocationList" style="margin-top:8px"></div></div></dialog>
+<dialog id="textExportDlg">
+  <div class="box" style="min-width:min(720px,92vw);max-width:900px">
+    <div class="head"><div><h3 style="margin:0">📤 一鍵輸出</h3><div class="meta">以下內容只有文字，可直接編輯、複製或下載。</div></div><button class="btn" id="closeTextExport" type="button">關閉</button></div>
+    <div class="field" style="margin-top:12px"><textarea id="textExportArea" spellcheck="false" style="width:100%;min-height:55vh;resize:vertical;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--text);font:14px/1.7 system-ui,"Microsoft JhengHei",sans-serif"></textarea></div>
+    <div class="actions"><button class="btn" id="copyTextExport" type="button">複製文字</button><button class="btn" id="downloadTextExport" type="button">下載 TXT</button><button class="btn primary" id="closeTextExport2" type="button">完成</button></div>
+  </div>
+</dialog>
 <dialog id="tempShotDlg"><div id="tempShotBox" class="box tempShotBox">
   <div class="tempShotHead">
     <div><b>📌 臨時截圖區</b><div class="meta">先丟這裡，之後有空再慢慢整理；不會算進庫存。</div></div>
@@ -543,6 +550,7 @@
 <div id="shotPreview" style="display:none;margin-top:12px"><img id="shotImg" style="width:100%;max-height:240px;object-fit:contain;border-radius:12px;background:#ddd"><div class="note">依 MSTAR 固定道具卡片版型辨識；只讀道具名稱區，不把「查看詳情」、NEW、頁碼等介面文字當成道具。少量或多量道具都可辨識。</div>
 <div style="margin-top:10px;font-weight:800">辨識確認</div><div class="meta">第一優先比對圖片庫；命中時使用圖片庫的名稱與顏色，數量則讀取截圖上的實際數字。未命中才以 OCR 與辨識記憶補足名稱。辨識結果都可在加入前手動修正。</div><div id="recognized" style="margin-top:8px"></div></div>
 <div class="actions"><button class="btn" onclick="shotDlg.close()">取消</button><button class="btn primary" id="mockRecognize">辨識這張截圖</button><button class="btn primary" id="confirmRecognized" style="display:none">確認加入庫存</button></div></dialog>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
@@ -2846,18 +2854,52 @@ async function saveResourceOverviewJpg(){
   finally{btn.disabled=false;btn.textContent="儲存 JPG"}
 };
 $("#saveOverviewJpg").onclick=async()=>$("#overviewType").value==="resource"?saveResourceOverviewJpg():saveInventoryOverviewJpg();
-$("#oneClickExport").onclick=async()=>{
+async function exportInventoryToExcel(){
   const btn=$("#oneClickExport");
+  const originalText=btn.textContent;
   btn.disabled=true;
-  btn.textContent="輸出中…";
+  btn.textContent="📊 輸出中…";
   try{
-    $("#overviewSearch").value="";
-    await saveInventoryOverviewJpg();
+    if(typeof XLSX==="undefined"){
+      alert("Excel 輸出功能載入失敗，請確認網路連線後重新整理頁面。");
+      return;
+    }
+    const built=buildAllOverview();
+    const rows=[...built.rows].sort((a,b)=>{
+      const nc=String(a.name||"").localeCompare(String(b.name||""),"zh-TW",{numeric:true,sensitivity:"base"});
+      if(nc!==0)return nc;
+      const vc=String(a.variant||"").localeCompare(String(b.variant||""),"zh-TW",{numeric:true,sensitivity:"base"});
+      if(vc!==0)return vc;
+      return String(a.category||"").localeCompare(String(b.category||""),"zh-TW",{numeric:true,sensitivity:"base"});
+    });
+    if(!rows.length){
+      alert("目前沒有可輸出的庫存資料");
+      return;
+    }
+    const data=rows.map(x=>({
+      "分類":x.category||"",
+      "商品名稱":x.name||"",
+      "款式":x.variant||"",
+      "限制":x.gender||"",
+      "類型":x.candyType||"",
+      "總數量":Number(x.qty)||0
+    }));
+    const ws=XLSX.utils.json_to_sheet(data);
+    ws["!cols"]=[
+      {wch:12},{wch:30},{wch:24},{wch:12},{wch:14},{wch:12}
+    ];
+    const wb=XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb,ws,"全帳號庫存");
+    XLSX.writeFile(wb,`MSTAR全帳號庫存_${new Date().toISOString().slice(0,10)}.xlsx`);
+  }catch(err){
+    console.error(err);
+    alert("Excel 輸出失敗："+(err?.message||err));
   }finally{
     btn.disabled=false;
-    btn.textContent="📤 一鍵輸出";
+    btn.textContent=originalText;
   }
-};
+}
+$("#oneClickExport").onclick=exportInventoryToExcel;
 
 onAuthStateChanged(auth,async user=>{
   currentUser=user&&user.uid===ADMIN_UID?user:null;
